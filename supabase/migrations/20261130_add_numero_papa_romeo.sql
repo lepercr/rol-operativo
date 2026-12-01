@@ -5,7 +5,7 @@ alter table public.asignaciones
 -- Asigna números a las parejas de roles anteriores para conservar su identificación.
 with parejas_numeradas as (
   select id,
-         lpad((row_number() over (partition by rol_id order by created_at, id) - 1)::text, 2, '0') as numero
+         lpad((row_number() over (partition by rol_id order by created_at, id))::text, 2, '0') as numero
   from public.asignaciones
   where tipo_unidad = 'pareja'
     and (numero_pareja is null or btrim(numero_pareja) = '')
