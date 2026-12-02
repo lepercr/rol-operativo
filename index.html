@@ -1182,8 +1182,8 @@ async function copyRoleForWhatsApp(){
   }
 
   if(commissions.length){
-    lines.push("", "*🧭 PERSONAL EN COMISIÓN · "+commissions.length+"*");
-    commissions.forEach(row=>add("👮 "+find(people,row.funcionario_id,"nombre")+" · Destino: "+row.destino));
+    lines.push("", "*📋 PERSONAL NO DISPONIBLE · "+commissions.length+"*");
+    commissions.forEach(row=>add("👮 "+find(people,row.funcionario_id,"nombre")+" · "+situationLabel(row.tipo_situacion)+(row.destino?" · "+(situationLabel(row.tipo_situacion)==="Comisión"?"Destino: ":"Detalle: ")+row.destino:"")));
   }
   if(rap.length){
     lines.push("", "*📍 RESPUESTA DE ACCIÓN POLICIAL (RAP)*");
