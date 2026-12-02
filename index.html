@@ -807,23 +807,29 @@ function commissionOptions(selected=""){
   const available=people.filter(p=>p.estado==="Disponible"||String(p.id)===String(selected));
   return '<option value="">— Seleccionar funcionario —</option>'+available.map(p=>'<option value="'+esc(p.id)+'" '+(String(p.id)===String(selected)?'selected':'')+'>'+esc(p.nombre)+(p.estado!=="Disponible"?' · No disponible':'')+'</option>').join("");
 }
+function situationLabel(value){return value==="Vacaciones"?"Vacaciones":value==="Incapacidad"?"Incapacidad":"Comisión"}
 function renderCommissionRows(){
   const container=document.getElementById("commissionRows"),counter=document.getElementById("commissionCount");
   if(!container)return;
   const selectedCount=commissionDraft.filter(row=>row.funcionario_id).length;
   if(counter)counter.textContent=String(selectedCount);
-  const body=commissionDraft.length?commissionDraft.map((row,i)=>'<tr><td><select aria-label="Funcionario en comisión '+(i+1)+'" onchange="setCommission('+i+',\'funcionario_id\',this.value)">'+commissionOptions(row.funcionario_id)+'</select></td><td><input aria-label="Destino de comisión '+(i+1)+'" placeholder="Ej. San José" value="'+esc(row.destino||'')+'" oninput="setCommission('+i+',\'destino\',this.value)"></td><td><button type="button" class="danger" onclick="removeCommissionRow('+i+')">Quitar</button></td></tr>').join(""):'<tr><td colspan="3" class="small">Agregá una fila para registrar personal en comisión.</td></tr>';
-  container.innerHTML='<div class="rap-table-wrap"><table class="rap-table"><thead><tr><th>Nombre del funcionario</th><th>Destino de comisión</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  const body=commissionDraft.length?commissionDraft.map((row,i)=>{
+    const type=situationLabel(row.tipo_situacion);
+    const fieldLabel=type==="Comisión"?"Destino de comisión":"Detalle (opcional)";
+    const placeholder=type==="Comisión"?"Ej. San José":"Ej. período o comentario";
+    return '<tr><td><select aria-label="Funcionario '+(i+1)+'" onchange="setCommission('+i+',\'funcionario_id\',this.value)">'+commissionOptions(row.funcionario_id)+'</select></td><td><select aria-label="Situación '+(i+1)+'" onchange="setCommission('+i+',\'tipo_situacion\',this.value)"><option value="Comisión" '+(type==="Comisión"?"selected":"")+'>Comisión</option><option value="Vacaciones" '+(type==="Vacaciones"?"selected":"")+'>Vacaciones</option><option value="Incapacidad" '+(type==="Incapacidad"?"selected":"")+'>Incapacidad</option></select></td><td><label>'+fieldLabel+'</label><input aria-label="'+fieldLabel+'" placeholder="'+placeholder+'" value="'+esc(row.destino||"")+'" oninput="setCommission('+i+',\'destino\',this.value)"></td><td><button type="button" class="danger" onclick="removeCommissionRow('+i+')">Quitar</button></td></tr>';
+  }).join(""):'<tr><td colspan="4" class="small">Agregá una fila solo si necesitás registrar una situación.</td></tr>';
+  container.innerHTML='<div class="rap-table-wrap"><table class="rap-table"><thead><tr><th>Nombre del funcionario</th><th>Situación</th><th>Destino o detalle</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
-function addCommissionRow(data={}){commissionDraft.push({funcionario_id:data.funcionario_id||"",destino:data.destino||""});renderCommissionRows()}
-function setCommission(i,key,value){if(!commissionDraft[i])return;commissionDraft[i][key]=value;const counter=document.getElementById("commissionCount");if(counter)counter.textContent=String(commissionDraft.filter(row=>row.funcionario_id).length)}
+function addCommissionRow(data={}){commissionDraft.push({funcionario_id:data.funcionario_id||"",tipo_situacion:data.tipo_situacion||"Comisión",destino:data.destino||""});renderCommissionRows()}
+function setCommission(i,key,value){if(!commissionDraft[i])return;commissionDraft[i][key]=value;if(key==="tipo_situacion"){renderCommissionRows();return}const counter=document.getElementById("commissionCount");if(counter)counter.textContent=String(commissionDraft.filter(row=>row.funcionario_id).length)}
 function removeCommissionRow(i){commissionDraft.splice(i,1);renderCommissionRows()}
 async function getComisiones(id){
   const result=await sb.from("comisiones").select("*").eq("rol_id",id).order("created_at");
   if(result.error){alert(result.error.message);return [];}
   return result.data||[];
 }
-async function loadComisiones(id){commissionDraft=await getComisiones(id);commissionDraft=commissionDraft.map(row=>({funcionario_id:row.funcionario_id||"",destino:row.destino||""}));renderCommissionRows();return commissionDraft}
+async function loadComisiones(id){commissionDraft=await getComisiones(id);commissionDraft=commissionDraft.map(row=>({funcionario_id:row.funcionario_id||"",tipo_situacion:row.tipo_situacion||"Comisión",destino:row.destino||""}));renderCommissionRows();return commissionDraft}
 function clearPersonalRol(){["personalOperaciones","personalProgramas","personalArmeria","personalLaboresMixtas"].forEach(id=>{let e=document.getElementById(id);if(e)e.innerHTML="";});}
 function addPersonalRolRow(area,data={}){
   const ids={"Operaciones":"personalOperaciones","Programas":"personalProgramas","Armería":"personalArmeria","Labores Mixtas":"personalLaboresMixtas"};
@@ -838,10 +844,10 @@ async function copyLast(){let r=roles.at(-1);if(!r)return alert("No hay rol ante
 async function saveRole(){
   if(activeRoleId)return alert("Este rol ya está guardado y no se puede duplicar desde aquí. Para agregar acciones, usá RAP; para empezar otro, elegí Nuevo rol en blanco.");
   const officeRows=[...document.querySelectorAll(".personal-rol-row")].filter(row=>row.querySelector(".rol-persona").value);
-  const commissionRows=commissionDraft.filter(row=>row.funcionario_id||String(row.destino||"").trim());
-  if(commissionRows.some(row=>!row.funcionario_id||!String(row.destino||"").trim()))return alert("Completá el funcionario y el destino de cada comisión.");
+  const commissionRows=commissionDraft.filter(row=>row.funcionario_id);
+  if(commissionRows.some(row=>situationLabel(row.tipo_situacion)==="Comisión"&&!String(row.destino||"").trim()))return alert("Indicá el destino de cada funcionario en comisión.");
   const commissionIds=commissionRows.map(row=>row.funcionario_id);
-  if(new Set(commissionIds).size!==commissionIds.length)return alert("No repitas un funcionario en la tabla de comisiones.");
+  if(new Set(commissionIds).size!==commissionIds.length)return alert("No repitas un funcionario en Personal no disponible.");
   const rapRows=rapRowsInDraft();
   if(!draft.length&&!officeRows.length&&!commissionRows.length&&!rapRows.length)return alert("Agregá una unidad operativa, personal de oficina, personal en comisión o acción RAP.");
   for(const a of rapRows){
@@ -860,8 +866,8 @@ async function saveRole(){
     if(pairSchema.error)return alert("Para guardar el número de Papa Romeo, ejecutá el SQL supabase/migrations/20261130_add_numero_papa_romeo.sql en Supabase.");
   }
   if(commissionRows.length){
-    const commissionSchema=await sb.from("comisiones").select("id").limit(1);
-    if(commissionSchema.error)return alert("Para guardar personal en comisión, ejecutá el SQL supabase/migrations/20261130_add_comisiones.sql en Supabase.");
+    const commissionSchema=await sb.from("comisiones").select("id,tipo_situacion").limit(1);
+    if(commissionSchema.error)return alert("Para guardar estas situaciones, ejecutá el SQL supabase/migrations/20261201_add_personnel_status.sql en Supabase.");
   }
   if(rapRows.length){
     const schemaCheck=await sb.from("rap_acciones").select("id").limit(1);
@@ -992,7 +998,8 @@ if(commissionRows.length){
     rol_id:rr.data.id,
     owner_id:user.id,
     funcionario_id:row.funcionario_id,
-    destino:String(row.destino).trim()
+    tipo_situacion:situationLabel(row.tipo_situacion),
+    destino:String(row.destino||"").trim()
   })));
   if(savedCommissions.error){
     await sb.from("roles").delete().eq("id",rr.data.id);
@@ -1029,7 +1036,7 @@ async function showReport(r){
   const operationalHtml=us.length?us.map(u=>{let type=u.tipo_unidad||"patrulla",oficial1=find(people,u.chofer_id,"nombre"),oficial2=find(people,u.acompanante_id,"nombre"),apoyo=find(people,u.apoyo_id,"nombre"),vehiculo=find(cars,u.patrulla_id,"numero"),titulo="",personal="";if(type==="fuerza_tarea"){titulo=`🛡️ Fuerza de tarea · Patrulla ${vehiculo!=="—"?esc(vehiculo):"—"}`;const peopleRows=[[u.encargado_id,"Encargado"],[u.chofer_id,"Chofer"],...(u.acompanantes_ids||[]).map(id=>[id,"Acompañante"])];personal=peopleRows.filter(([id])=>id).map(([id,label])=>`<div><label>${esc(label)}</label><b>👮 ${esc(find(people,id,"nombre"))}</b></div>`).join("");}else if(type==="pareja"){titulo=`👮 Papa Romeo ${u.numero_pareja||"—"}`;personal=`<div><label>Oficial 1</label><b>👮 ${esc(oficial1)}</b></div><div><label>Oficial 2</label><b>👮 ${esc(oficial2)}</b></div>${apoyo!=="—"?`<div><label>Oficial 3</label><b>👮 ${esc(apoyo)}</b></div>`:""}`;}else if(type==="moto"){titulo=`🏍️ Moto ${vehiculo!=="—"?esc(vehiculo):""}`;personal=`<div><label>Oficial</label><b>👮 ${esc(oficial1)}</b></div>${oficial2!=="—"?`<div><label>Acompañante</label><b>👮 ${esc(oficial2)}</b></div>`:""}`;}else{titulo=`🚓 Patrulla ${vehiculo!=="—"?esc(vehiculo):""}`;personal=`<div><label>Chofer</label><b>👮 ${esc(oficial1)}</b></div>${oficial2!=="—"?`<div><label>Acompañante</label><b>👮 ${esc(oficial2)}</b></div>`:""}${apoyo!=="—"?`<div><label>Apoyo</label><b>👮 ${esc(apoyo)}</b></div>`:""}`;}return `<div class="card unit-card"><h3>${titulo}</h3><div class="grid unit-grid">${personal}</div><div class="unit-meta"><div><label>🍽️ Alimentación</label><div>🍳 ${esc(formatMilitaryTime(u.desayuno)||"-")} &nbsp; 🍛 ${esc(formatMilitaryTime(u.almuerzo)||"-")} &nbsp; ☕ ${esc(formatMilitaryTime(u.cafe)||"-")} &nbsp; 🌙 ${esc(formatMilitaryTime(u.cena)||"-")}</div></div><div><label>📍 Sector</label><b>${esc(u.sector||"-")}</b></div>${type==="fuerza_tarea"?`<div><label>🕒 Horario de trabajo</label><b>${esc(formatMilitaryTime(u.hora_trabajo_inicio)||"-")} a ${esc(formatMilitaryTime(u.hora_trabajo_fin)||"-")}</b></div>`:""}</div></div>`;}).join(""):`<div class="card"><div class="small">No hay unidades operativas asignadas.</div></div>`;
   const order=["Operaciones","Programas","Armería","Labores Mixtas"],icons={"Operaciones":"👮","Programas":"🛡️","Armería":"🔫","Labores Mixtas":"🔄"};
   const officeHtml=office.length?order.map(area=>{let rows=office.filter(x=>x.area===area);if(!rows.length)return "";return `<div class="card office-card"><h3>${icons[area]} ${esc(area)}</h3>${rows.map(x=>`<div class="grid office-row"><div><label>Funcionario</label><b>👮 ${esc(find(people,x.funcionario_id,"nombre"))}</b></div><div><label>Horario</label><b>${esc(formatMilitaryTime(x.hora_entrada)||"-")} - ${esc(formatMilitaryTime(x.hora_salida)||"-")}</b></div></div>`).join("")}</div>`;}).join(""):`<div class="card"><div class="small">No hay personal de oficina asignado.</div></div>`;
-  const commissionHtml=commissions.length?'<div class="card"><h3>🧭 Personal en comisión · '+commissions.length+'</h3><div class="rap-table-wrap"><table class="rap-table"><thead><tr><th>Nombre del funcionario</th><th>Destino de comisión</th></tr></thead><tbody>'+commissions.map(row=>'<tr><td>'+esc(find(people,row.funcionario_id,"nombre"))+'</td><td>'+esc(row.destino||"—")+'</td></tr>').join("")+'</tbody></table></div></div>':"";
+  const commissionHtml=commissions.length?'<div class="card"><h3>📋 Personal no disponible · '+commissions.length+'</h3><div class="rap-table-wrap"><table class="rap-table"><thead><tr><th>Nombre del funcionario</th><th>Situación</th><th>Destino o detalle</th></tr></thead><tbody>'+commissions.map(row=>'<tr><td>'+esc(find(people,row.funcionario_id,"nombre"))+'</td><td>'+esc(situationLabel(row.tipo_situacion))+"</td><td>"+esc(row.destino||"—")+'</td></tr>').join("")+'</tbody></table></div></div>':"";
   const rapHtml=rap.length?'<div class="card"><h3>📍 Respuesta de Acción Policial (RAP)</h3>'+renderGroupedRap(rap,savedRapUnitEntries(us))+'<div class="actions no-print"><button type="button" class="secondary" onclick="copySavedRapForWhatsApp(&quot;'+r.id+'&quot;)">📲 Copiar solo RAP</button></div></div>':"";
   report.dataset.roleId=r.id;
   report.innerHTML=`<div class="reportHead"><b>ROL DE SERVICIO OPERATIVO</b><div>${r.fecha?esc(r.fecha.split("-").reverse().join("/")):""} — Horario: ${esc(r.turno||"")}</div>
@@ -1085,8 +1092,8 @@ async function copyDraftRoleForWhatsApp(){
   }
   const commissions=commissionDraft.filter(row=>row.funcionario_id);
   if(commissions.length){
-    lines.push("","*🧭 PERSONAL EN COMISIÓN · "+commissions.length+"*");
-    commissions.forEach(row=>add("👮 "+find(people,row.funcionario_id,"nombre")+" · Destino: "+row.destino));
+    lines.push("","*📋 PERSONAL NO DISPONIBLE · "+commissions.length+"*");
+    commissions.forEach(row=>add("👮 "+find(people,row.funcionario_id,"nombre")+" · "+situationLabel(row.tipo_situacion)+(row.destino?" · "+(situationLabel(row.tipo_situacion)==="Comisión"?"Destino: ":"Detalle: ")+row.destino:"")));
   }
   const rap=rapRowsInDraft();
   if(rap.length)lines.push("",buildGroupedRapWhatsApp(rap,draft.map((unit,i)=>({label:rapUnitLabel(unit,i),unit})),roleDate.value,roleShift.value));
@@ -1249,10 +1256,10 @@ async function renderHistory(){
       return "<div><b>"+esc(label)+":</b> "+(names.length?names.map(esc).join(", "):"Sin personal asignado")+esc(schedule)+"</div>";
     }).join("");
     const officeLines=office.map(x=>"<div><b>"+esc(x.area||"Oficina")+":</b> "+esc(find(people,x.funcionario_id,"nombre"))+"</div>").join("");
-    const commissionLines=commissions.map(x=>"<div><b>"+esc(find(people,x.funcionario_id,"nombre"))+":</b> Comisión a "+esc(x.destino||"—")+"</div>").join("");
+    const commissionLines=commissions.map(x=>"<div><b>"+esc(find(people,x.funcionario_id,"nombre"))+":</b> "+esc(situationLabel(x.tipo_situacion))+(x.destino?" · "+esc(x.destino):"")+"</div>").join("");
     const assignedIds=[...command.map(([,id])=>id),...units.flatMap(u=>savedUnitAssignedIds(u)),...office.map(x=>x.funcionario_id),...commissions.map(x=>x.funcionario_id)].filter(Boolean);
     const count=new Set(assignedIds).size;
-    const parts=[hierarchyHtml&&'<div class="history-personnel-section"><b>Jefaturas y guardia</b>'+hierarchyHtml+"</div>",unitLines&&'<div class="history-personnel-section"><b>Unidades</b>'+unitLines+"</div>",officeLines&&'<div class="history-personnel-section"><b>Personal de oficina</b>'+officeLines+"</div>",commissionLines&&'<div class="history-personnel-section"><b>Personal en comisión · '+commissions.length+'</b>'+commissionLines+"</div>"].filter(Boolean).join("");
+    const parts=[hierarchyHtml&&'<div class="history-personnel-section"><b>Jefaturas y guardia</b>'+hierarchyHtml+"</div>",unitLines&&'<div class="history-personnel-section"><b>Unidades</b>'+unitLines+"</div>",officeLines&&'<div class="history-personnel-section"><b>Personal de oficina</b>'+officeLines+"</div>",commissionLines&&'<div class="history-personnel-section"><b>Personal no disponible · '+commissions.length+'</b>'+commissionLines+"</div>"].filter(Boolean).join("");
     return '<div class="item history-role" data-role="'+r.id+'"><b>'+esc(r.fecha)+'</b> · '+esc(r.turno||"")+'<div class=small>'+esc(r.encargado||"")+'</div><details class="history-personnel"><summary>Ver personal asignado · '+count+'</summary><div class="history-personnel-content">'+(parts||'<div class=small>Este rol no tiene personal asignado.</div>')+'</div></details><div class=actions><button onclick="openRole(\''+r.id+'\')">Ver informe</button><button class=secondary onclick="duplicateRole(\''+r.id+'\')">Duplicar</button><button class="danger" onclick="deleteSavedRole(this.parentElement.parentElement.dataset.role)">Eliminar rol + RAP</button></div></div>';
   }).join("");
 }
