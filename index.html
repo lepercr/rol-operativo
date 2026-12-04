@@ -619,7 +619,7 @@ function normalizeMilitaryEntry(input){
 }
 function formatMilitaryEntry(input){const normalized=normalizeTimeValue(input.value);if(normalized)input.value=normalized;}
 function parseMealRange(value){const raw=String(value??"").trim();if(!raw)return {start:"",end:""};const parts=raw.split(/\s+(?:a|hasta)\s+|\s*[–—-]\s*/i);if(parts.length>2)return null;const start=normalizeTimeValue(parts[0]),end=parts.length===2?normalizeTimeValue(parts[1]):"";if(!start||(parts.length===2&&!end))return null;return {start,end}}
-function formatMealWindow(value,end){const parsed=arguments.length>1?{start:normalizeTimeValue(value),end:normalizeTimeValue(end)}:parseMealRange(value);if(!parsed||!parsed.start)return "";return parsed.start+(parsed.end?" a "+parsed.end:"")}
+function formatMealWindow(value,end){const hasEnd=end!==undefined&&end!==null&&String(end).trim()!=="";const parsed=hasEnd?{start:normalizeTimeValue(value),end:normalizeTimeValue(end)}:parseMealRange(value);if(!parsed||!parsed.start)return "";return parsed.start+(parsed.end?" a "+parsed.end:"")}
 function formatMealRange(input){const normalized=formatMealWindow(input.value);if(normalized)input.value=normalized}
 function formatMilitaryTime(value){return normalizeTimeValue(value);}
 function validMilitaryTime(value){return !!normalizeTimeValue(value);}
